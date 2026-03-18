@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>王牌小飞行员 - 银河觉醒</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050510;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 100%;
+            max-height: 900px;
+            background: #020617;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.2);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* UI 遮罩层 (毛玻璃效果) */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(2, 6, 23, 0.7);
+            backdrop-filter: blur(8px);
+            z-index: 10;
+            transition: opacity 0.3s;
+        }
+        .hidden { opacity: 0; pointer-events: none; }
+        
+        /* 炫酷的赛博朋克按钮 */
+        .btn-play {
+            background: linear-gradient(45deg, #2563eb, #06b6d4);
+            color: white;
+            border: none;
+            padding: 18px 50px;
+            font-size: 26px;
+            font-weight: 900;
+            border-radius: 50px;
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.6), inset 0 0 10px rgba(255,255,255,0.3);
+            cursor: pointer;
+            transition: all 0.1s;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn-play:active { transform: scale(0.92); box-shadow: 0 0 10px rgba(6, 182, 212, 0.4); }
+
+        /* 顶部信息栏 */
+        #hud {
+            position: absolute;
+            top: 0; left: 0; width: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            z-index: 5;
+            pointer-events: none;
+            box-sizing: border-box;
+        }
+        .hud-text {
+            color: #fff;
+            font-weight: 900;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8), 0 0 10px rgba(56,189,248,0.8);
+        }
+        
+        /* 经验条 & 能量条 */
+        .bar-container { width: 120px; height: 12px; background: rgba(0,0,0,0.5); border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); overflow: hidden; margin-top: 5px; box-shadow: 0 0 10px rgba(0,0,0,0.5);}
+        #xp-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #fbbf24); transition: width 0.3s; }
+        #fever-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #ec4899, #f43f5e); transition: width 0.1s; }
+
+        .level-badge {
+            background: #f59e0b; color: #000; padding: 2px 8px; border-radius: 10px; font-size: 14px; box-shadow: 0 0 10px #f59e0b;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- 游戏 UI (Heads Up Display) -->
+    <div id="hud">
+        <div>
+            <div class="hud-text text-3xl">得分: <span id="score">0</span></div>
+            <div class="text-xs text-slate-300 mt-1 font-bold">LV <span id="level-text" class="level-badge">1</span> 战机进化</div>
+            <div class="bar-container"><div id="xp-bar"></div></div>
+        </div>
+        <div class="text-right">
+            <div class="hud-text text-xl text-pink-400">终极武器</div>
+            <div class="bar-container" style="float:right;"><div id="fever-bar"></div></div>
+        </div>
+    </div>
+
+    <!-- 开始界面 -->
+    <div id="start-screen" class="overlay">
+        <div class="w-32 h-32 mb-6 relative">
+            <!-- 用纯CSS画一个简易的发光标志 -->
+            <div class="absolute inset-0 bg-cyan-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" class="w-full h-full text-cyan-400 relative z-10" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.59 14.37a6 6 0 01-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 006.16-12.12A14.98 14.98 0 009.631 8.41m5.96 5.96a14.926 14.926 0 01-5.841 2.58m-.119-8.54a6 6 0 00-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 00-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 01-2.448-2.448 14.9 14.9 0 01.06-.312m-2.24 2.39a4.493 4.493 0 00-1.757 4.306 4.438 4.438 0 002.736-2.737 4.493 4.493 0 004.312-1.758" />
+            </svg>
+        </div>
+        <h1 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-cyan-300 mb-2 text-center" style="filter: drop-shadow(0 0 10px rgba(6,182,212,0.8));">银河小飞侠</h1>
+        <p class="text-cyan-100 font-bold mb-10 text-sm bg-cyan-900/50 px-6 py-2 rounded-full border border-cyan-500/30">手指滑动屏幕控制战机</p>
+        <button class="btn-play" onclick="startGame()">启动引擎</button>
+    </div>
+
+    <!-- 游戏结束界面 -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-b from-red-400 to-red-600 mb-2" style="filter: drop-shadow(0 0 15px rgba(220,38,38,0.8));">战机损毁</h1>
+        <div class="bg-black/50 p-6 rounded-2xl border border-red-500/30 mb-8 text-center backdrop-blur-md">
+            <p class="text-slate-300 text-lg font-bold mb-1">本次飞行得分</p>
+            <p class="text-yellow-400 text-5xl font-black" id="final-score" style="text-shadow: 0 0 20px rgba(250,204,21,0.5);">0</p>
+        </div>
+        <button class="btn-play" style="background: linear-gradient(45deg, #ef4444, #f97316);" onclick="resetGame()">重新出击</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+    
+    // UI Elements
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const scoreElement = document.getElementById('score');
+    const finalScoreElement = document.getElementById('final-score');
+    const xpBar = document.getElementById('xp-bar');
+    const feverBar = document.getElementById('fever-bar');
+    const levelText = document.getElementById('level-text');
+
+    // 游戏核心状态
+    let gameState = 'START'; 
+    let score = 0;
+    let frameCount = 0;
+    
+    // 屏幕震动参数
+    let shakeTime = 0;
+    let shakeIntensity = 0;
+
+    function resizeCanvas() {
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 实体管理
+    let bullets = [];
+    let enemies = [];
+    let particles = [];
+    let items = []; // 星星和水晶
+    let floatingTexts = [];
+    let starsBg = []; // 视差星空背景
+
+    // 玩家对象
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height - 100,
+        radius: 18,
+        targetX: canvas.width / 2,
+        targetY: canvas.height - 100,
+        tilt: 0, // 左右倾斜角度
+        level: 1,
+        xp: 0,
+        xpToNext: 100,
+        fever: 0,
+        maxFever: 100,
+        isFeverMode: false,
+        feverTimer: 0,
+        shootTimer: 0
+    };
+
+    // --- 输入控制 (平滑触摸与鼠标) ---
+    let isDragging = false;
+    
+    function updateTarget(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        player.targetX = clientX - rect.left;
+        player.targetY = clientY - rect.top - 60; // 手指偏移，不挡视线
+    }
+
+    canvas.addEventListener('touchstart', (e) => {
+        if(gameState !== 'PLAYING') return;
+        e.preventDefault(); isDragging = true;
+        updateTarget(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: false});
+    
+    canvas.addEventListener('touchmove', (e) => {
+        if(gameState !== 'PLAYING') return;
+        e.preventDefault();
+        if (isDragging) updateTarget(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: false});
+
+    canvas.addEventListener('touchend', () => isDragging = false);
+
+    canvas.addEventListener('mousedown', (e) => {
+        if(gameState !== 'PLAYING') return;
+        isDragging = true; updateTarget(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('mousemove', (e) => {
+        if(gameState !== 'PLAYING' || !isDragging) return;
+        updateTarget(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('mouseup', () => isDragging = false);
+
+
+    // --- 炫酷的绘图函数 ---
+
+    // 绘制发光多边形
+    function drawGlowingPolygon(ctx, points, fillColor, glowColor, glowBlur) {
+        ctx.save();
+        ctx.shadowBlur = glowBlur;
+        ctx.shadowColor = glowColor;
+        ctx.fillStyle = fillColor;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for(let i=1; i<points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // 绘制玩家高科技战机 (随等级变化外形)
+    function drawPlayerPlane(ctx, x, y, tilt, level, isFever) {
+        ctx.save();
+        ctx.translate(x, y);
+        
+        // 动态倾斜效果 (Banking)
+        ctx.rotate(tilt);
+        
+        // 发烧模式无敌光环
+        if (isFever) {
+            ctx.beginPath();
+            ctx.arc(0, 0, 45 + Math.sin(frameCount*0.5)*5, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(6, 182, 212, 0.2)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(6, 182, 212, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // 喷射尾焰
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = isFever ? '#22d3ee' : '#3b82f6';
+        ctx.fillStyle = isFever ? '#cffafe' : '#93c5fd';
+        ctx.beginPath();
+        let flameLen = isFever ? 40 : 25 + Math.random()*10;
+        ctx.moveTo(-6, 15); ctx.lineTo(0, 15 + flameLen); ctx.lineTo(6, 15);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // 根据等级绘制不同机型
+        if (level === 1) {
+            // LV1: 流线型三角战机
+            const gradient = ctx.createLinearGradient(0, -20, 0, 20);
+            gradient.addColorStop(0, '#e0f2fe');
+            gradient.addColorStop(1, '#0284c7');
+            
+            // 主翼
+            drawGlowingPolygon(ctx, [{x:0,y:-15}, {x:25,y:15}, {x:8,y:12}, {x:0,y:20}, {x:-8,y:12}, {x:-25,y:15}], gradient, '#0284c7', 10);
+            // 驾驶舱
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.ellipse(0, -2, 4, 10, 0, 0, Math.PI*2); ctx.fill();
+
+        } else if (level === 2) {
+            // LV2: 重型双尾撑战机
+            const gradient = ctx.createLinearGradient(0, -25, 0, 25);
+            gradient.addColorStop(0, '#f1f5f9');
+            gradient.addColorStop(1, '#3b82f6');
+            
+            // 宽大主翼
+            drawGlowingPolygon(ctx, [{x:0,y:-5}, {x:35,y:10}, {x:35,y:18}, {x:15,y:15}, {x:-15,y:15}, {x:-35,y:18}, {x:-35,y:10}], gradient, '#2563eb', 15);
+            // 细长机身
+            drawGlowingPolygon(ctx, [{x:0,y:-25}, {x:6,y:-10}, {x:6,y:25}, {x:0,y:20}, {x:-6,y:25}, {x:-6,y:-10}], '#94a3b8', 'none', 0);
+            // 驾驶舱发蓝光
+            ctx.fillStyle = '#22d3ee'; ctx.shadowBlur = 10; ctx.shadowColor = '#22d3ee';
+            ctx.beginPath(); ctx.ellipse(0, -5, 5, 12, 0, 0, Math.PI*2); ctx.fill();
+
+        } else {
+            // LV3: 终极前掠翼星际战机 + 两侧浮游炮(僚机)
+            const gradient = ctx.createLinearGradient(0, -30, 0, 30);
+            gradient.addColorStop(0, '#ffffff');
+            gradient.addColorStop(1, '#8b5cf6'); // 带一点紫色高级感
+            
+            // 前掠翼
+            drawGlowingPolygon(ctx, [{x:0,y:-10}, {x:30,y:-5}, {x:40,y:20}, {x:10,y:15}, {x:-10,y:15}, {x:-40,y:20}, {x:-30,y:-5}], gradient, '#8b5cf6', 20);
+            // 尖锐机头
+            drawGlowingPolygon(ctx, [{x:0,y:-35}, {x:8,y:0}, {x:0,y:10}, {x:-8,y:0}], '#cbd5e1', 'none', 0);
+            // 驾驶舱
+            ctx.fillStyle = '#fca5a5'; ctx.shadowBlur = 15; ctx.shadowColor = '#fca5a5';
+            ctx.beginPath(); ctx.ellipse(0, -10, 5, 15, 0, 0, Math.PI*2); ctx.fill();
+            
+            // 绘制浮游僚机 (上下浮动)
+            let droneY = Math.sin(frameCount * 0.1) * 5;
+            ctx.fillStyle = '#0ea5e9';
+            ctx.fillRect(45, 5 + droneY, 6, 15);
+            ctx.fillRect(-51, 5 + droneY, 6, 15);
+        }
+
+        ctx.restore();
+    }
+
+    // 绘制科幻敌机 (外星无人机)
+    function drawEnemy(ctx, enemy) {
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        ctx.rotate(enemy.rotation || 0);
+
+        if (enemy.type === 'UFO') {
+            // 飞碟型
+            const grad = ctx.createRadialGradient(0,0,0, 0,0,enemy.radius);
+            grad.addColorStop(0, '#f87171');
+            grad.addColorStop(1, '#7f1d1d');
+            
+            ctx.shadowBlur = 15; ctx.shadowColor = '#ef4444';
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.ellipse(0, 0, enemy.radius, enemy.radius * 0.6, 0, 0, Math.PI*2); ctx.fill();
+            
+            // 飞碟中心光眼
+            ctx.fillStyle = '#fef08a'; ctx.shadowColor = '#fef08a';
+            ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.3, 0, Math.PI*2); ctx.fill();
+
+        } else if (enemy.type === 'HUNTER') {
+            // 尖锐追踪机
+            ctx.shadowBlur = 10; ctx.shadowColor = '#d946ef';
+            ctx.fillStyle = '#a21caf';
+            ctx.beginPath();
+            ctx.moveTo(0, enemy.radius); ctx.lineTo(enemy.radius, -enemy.radius); ctx.lineTo(0, -enemy.radius*0.5); ctx.lineTo(-enemy.radius, -enemy.radius);
+            ctx.closePath(); ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    // 绘制掉落物品 (星星XP 或 能量水晶)
+    function drawItem(ctx, item) {
+        ctx.save();
+        ctx.translate(item.x, item.y);
+        ctx.rotate(frameCount * 0.05);
+        
+        if (item.type === 'XP') {
+            // 经验星星
+            drawGlowingPolygon(ctx, getStarPoints(0, 0, 5, item.radius, item.radius/2), '#fde047', '#eab308', 15);
+        } else {
+            // 能量水晶 (菱形)
+            drawGlowingPolygon(ctx, [{x:0,y:-item.radius}, {x:item.radius/1.5,y:0}, {x:0,y:item.radius}, {x:-item.radius/1.5,y:0}], '#fbcfe8', '#ec4899', 20);
+        }
+        ctx.restore();
+    }
+
+    function getStarPoints(cx, cy, spikes, outerRadius, innerRadius) {
+        let rot = Math.PI / 2 * 3;
+        let step = Math.PI / spikes;
+        let points = [];
+        for (let i = 0; i < spikes; i++) {
+            points.push({x: cx + Math.cos(rot) * outerRadius, y: cy + Math.sin(rot) * outerRadius});
+            rot += step;
+            points.push({x: cx + Math.cos(rot) * innerRadius, y: cy + Math.sin(rot) * innerRadius});
+            rot += step;
+        }
+        return points;
+    }
+
+
+    // --- 视听特效系统 ---
+
+    function screenShake(duration, intensity) {
+        shakeTime = duration;
+        shakeIntensity = intensity;
+    }
+
+    // 环形冲击波 + 粒子散落
+    function createExplosion(x, y, color, sizeMultiplier = 1) {
+        // 冲击波圆环
+        particles.push({
+            type: 'ring', x: x, y: y, radius: 1, maxRadius: 40 * sizeMultiplier,
+            life: 1, decay: 0.05, color: color, strokeWidth: 4
+        });
+        
+        // 散落粒子
+        let count = 15 * sizeMultiplier;
+        for (let i = 0; i < count; i++) {
+            let angle = Math.random() * Math.PI * 2;
+            let speed = Math.random() * 5 * sizeMultiplier + 2;
+            particles.push({
+                type: 'spark', x: x, y: y,
+                vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                life: 1, decay: Math.random() * 0.03 + 0.02, color: color, size: Math.random() * 4 + 2
+            });
+        }
+    }
+
+    function showFloatingText(x, y, text, color) {
+        floatingTexts.push({
+            x: x, y: y, text: text, color: color,
+            life: 1, vy: -1.5 // 向上飘
+        });
+    }
+
+    function initBackground() {
+        starsBg = [];
+        for(let i=0; i<100; i++) {
+            starsBg.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 2,
+                speed: Math.random() * 2 + 0.5,
+                color: Math.random() > 0.8 ? '#38bdf8' : '#e2e8f0'
+            });
+        }
+    }
+
+
+    // --- 游戏主逻辑 ---
+
+    function update() {
+        if (gameState !== 'PLAYING') return;
+        frameCount++;
+
+        // --- 玩家控制与动画 ---
+        // 缓冲跟随手指
+        let dx = player.targetX - player.x;
+        let dy = player.targetY - player.y;
+        player.x += dx * 0.15;
+        player.y += dy * 0.15;
+        
+        // 计算战机倾斜角 (Banking)
+        player.tilt = (dx * 0.02); 
+        if (player.tilt > 0.5) player.tilt = 0.5;
+        if (player.tilt < -0.5) player.tilt = -0.5;
+
+        // Fever 模式倒计时
+        if (player.isFeverMode) {
+            player.feverTimer--;
+            player.fever = (player.feverTimer / 300) * player.maxFever; // 300帧(约5秒)持续时间
+            updateHUD();
+            screenShake(2, 2); // 持续微震
+            
+            // 全屏大粗激光碰撞检测 (宽幅杀伤)
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                if (Math.abs(enemies[i].x - player.x) < 60) {
+                    createExplosion(enemies[i].x, enemies[i].y, '#ef4444', 1.5);
+                    score += 20;
+                    enemies.splice(i, 1);
+                }
+            }
+            
+            if (player.feverTimer <= 0) {
+                player.isFeverMode = false;
+                player.fever = 0;
+            }
+        }
+
+        // 自动射击
+        player.shootTimer--;
+        if (player.shootTimer <= 0 && !player.isFeverMode) {
+            let fireSpeed = 15;
+            let fireRate = player.level === 3 ? 6 : 10;
+            
+            if (player.level === 1) {
+                bullets.push({ x: player.x, y: player.y - 20, vx: 0, vy: -fireSpeed, color: '#38bdf8', size: 6 });
+            } else if (player.level === 2) {
+                bullets.push({ x: player.x - 12, y: player.y - 10, vx: 0, vy: -fireSpeed, color: '#fcd34d', size: 5 });
+                bullets.push({ x: player.x + 12, y: player.y - 10, vx: 0, vy: -fireSpeed, color: '#fcd34d', size: 5 });
+            } else {
+                // LV3: 主炮 + 僚机散射
+                bullets.push({ x: player.x, y: player.y - 30, vx: 0, vy: -fireSpeed, color: '#d946ef', size: 8 });
+                bullets.push({ x: player.x - 45, y: player.y, vx: -1, vy: -fireSpeed*0.9, color: '#38bdf8', size: 4 });
+                bullets.push({ x: player.x + 45, y: player.y, vx: 1, vy: -fireSpeed*0.9, color: '#38bdf8', size: 4 });
+            }
+            player.shootTimer = fireRate;
+        }
+
+        // 更新子弹
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            bullets[i].x += bullets[i].vx;
+            bullets[i].y += bullets[i].vy;
+            if (bullets[i].y < -20 || bullets[i].x < -20 || bullets[i].x > canvas.width+20) bullets.splice(i, 1);
+        }
+
+        // --- 敌机生成与行为 ---
+        let baseSpawnRate = Math.max(15, 50 - Math.floor(score/150));
+        if (frameCount % baseSpawnRate === 0) {
+            let isHunter = Math.random() > 0.7 && score > 500; // 后期加入追踪机
+            enemies.push({
+                x: Math.random() * (canvas.width - 40) + 20,
+                y: -30,
+                type: isHunter ? 'HUNTER' : 'UFO',
+                radius: isHunter ? 15 : 22,
+                hp: isHunter ? 2 : (player.level === 3 ? 3 : 1), // 动态血量
+                speed: (Math.random() * 2 + 2) + (score/1000)
+            });
+        }
+
+        // 更新敌机
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.y += e.speed;
+            
+            if (e.type === 'HUNTER') {
+                // 微弱追踪玩家
+                if (e.x < player.x) e.x += 1;
+                else if (e.x > player.x) e.x -= 1;
+                e.rotation = Math.atan2(player.y - e.y, player.x - e.x) - Math.PI/2;
+            } else {
+                e.rotation += 0.05; // 飞碟自转
+            }
+
+            // 碰撞检测：子弹打敌机
+            let hit = false;
+            for (let j = bullets.length - 1; j >= 0; j--) {
+                let b = bullets[j];
+                if (Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.size) {
+                    e.hp--;
+                    createExplosion(b.x, b.y, b.color, 0.5); // 小火花
+                    bullets.splice(j, 1);
+                    if (e.hp <= 0) {
+                        score += (e.type === 'HUNTER' ? 30 : 10);
+                        createExplosion(e.x, e.y, e.type==='HUNTER'?'#d946ef':'#ef4444', 1.2);
+                        screenShake(5, 3);
+                        
+                        // 随机掉落
+                        let roll = Math.random();
+                        if (roll < 0.2) items.push({ type: 'XP', x: e.x, y: e.y, radius: 10, speed: 2 });
+                        else if (roll < 0.3) items.push({ type: 'CRYSTAL', x: e.x, y: e.y, radius: 12, speed: 2.5 });
+                        
+                        enemies.splice(i, 1);
+                        hit = true;
+                        updateHUD();
+                        break;
+                    }
+                }
+            }
+            if (hit) continue;
+
+            // 碰撞检测：撞击玩家
+            if (!player.isFeverMode) {
+                if (Math.hypot(player.x - e.x, player.y - e.y) < player.radius + e.radius - 8) {
+                    createExplosion(player.x, player.y, '#38bdf8', 3);
+                    screenShake(20, 10);
+                    gameOver();
+                }
+            }
+
+            if (e.y > canvas.height + 50) enemies.splice(i, 1);
+        }
+
+        // --- 物品掉落与收集 ---
+        for (let i = items.length - 1; i >= 0; i--) {
+            items[i].y += items[i].speed;
+            
+            // 靠近玩家自动吸附 (磁铁效果)
+            let dist = Math.hypot(player.x - items[i].x, player.y - items[i].y);
+            if (dist < 100 && !player.isFeverMode) {
+                items[i].x += (player.x - items[i].x) * 0.1;
+                items[i].y += (player.y - items[i].y) * 0.1;
+            }
+
+            if (dist < player.radius + items[i].radius) {
+                if (items[i].type === 'XP') {
+                    player.xp += 20;
+                    showFloatingText(player.x, player.y - 30, "+XP", "#fef08a");
+                    checkLevelUp();
+                } else if (items[i].type === 'CRYSTAL') {
+                    if (!player.isFeverMode) {
+                        player.fever += 25;
+                        showFloatingText(player.x, player.y - 30, "能量+", "#fbcfe8");
+                        if (player.fever >= player.maxFever) triggerFever();
+                    }
+                }
+                updateHUD();
+                items.splice(i, 1);
+                continue;
+            }
+            if (items[i].y > canvas.height + 30) items.splice(i, 1);
+        }
+
+        // 更新背景、特效
+        starsBg.forEach(s => {
+            s.y += s.speed + (player.isFeverMode ? 10 : 0); // 发烧模式星空加速
+            if (s.y > canvas.height) { s.y = 0; s.x = Math.random() * canvas.width; }
+        });
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            if (p.type === 'ring') {
+                p.radius += (p.maxRadius - p.radius) * 0.2;
+                p.life -= p.decay;
+            } else {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= p.decay;
+            }
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+        
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            floatingTexts[i].y += floatingTexts[i].vy;
+            floatingTexts[i].life -= 0.02;
+            if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+        }
+    }
+
+    function checkLevelUp() {
+        if (player.level >= 3) {
+            player.xp = player.xpToNext; // 满级满经验
+            return;
+        }
+        if (player.xp >= player.xpToNext) {
+            player.level++;
+            player.xp = 0;
+            player.xpToNext = player.level === 2 ? 150 : 9999;
+            showFloatingText(player.x, player.y - 50, "战机进化!", "#22c55e");
+            createExplosion(player.x, player.y, '#22c55e', 2);
+            screenShake(10, 5);
+        }
+    }
+
+    function triggerFever() {
+        player.isFeverMode = true;
+        player.feverTimer = 300; // 持续时间
+        showFloatingText(player.x, player.y - 60, "终极激光打击!!!", "#ec4899");
+        screenShake(15, 8);
+    }
+
+    function updateHUD() {
+        scoreElement.innerText = score;
+        levelText.innerText = player.level;
+        let xpPercent = player.level >= 3 ? 100 : (player.xp / player.xpToNext) * 100;
+        xpBar.style.width = `${xpPercent}%`;
+        feverBar.style.width = `${(player.fever / player.maxFever) * 100}%`;
+    }
+
+    // --- 绘制画面 ---
+    function draw() {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 处理屏幕震动
+        ctx.save();
+        if (shakeTime > 0) {
+            let dx = (Math.random() - 0.5) * shakeIntensity;
+            let dy = (Math.random() - 0.5) * shakeIntensity;
+            ctx.translate(dx, dy);
+            shakeTime--;
+        }
+
+        // 绘制星空
+        starsBg.forEach(s => {
+            ctx.fillStyle = s.color;
+            ctx.globalAlpha = player.isFeverMode ? 0.8 : 0.5;
+            // 发烧模式变成星轨线
+            if (player.isFeverMode) {
+                ctx.fillRect(s.x, s.y, s.size, s.size * 5);
+            } else {
+                ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI*2); ctx.fill();
+            }
+        });
+        ctx.globalAlpha = 1.0;
+
+        if (gameState !== 'PLAYING' && gameState !== 'GAMEOVER') { ctx.restore(); return; }
+
+        // 绘制特效背景层 (比如激光的背景辉光)
+        if (player.isFeverMode) {
+            let laserWidth = 120 + Math.sin(frameCount)*10;
+            let grad = ctx.createLinearGradient(player.x - laserWidth/2, 0, player.x + laserWidth/2, 0);
+            grad.addColorStop(0, 'rgba(236, 72, 153, 0)');
+            grad.addColorStop(0.5, 'rgba(236, 72, 153, 0.4)');
+            grad.addColorStop(1, 'rgba(236, 72, 153, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(player.x - laserWidth/2, 0, laserWidth, player.y);
+        }
+
+        // 绘制实体
+        items.forEach(i => drawItem(ctx, i));
+        
+        bullets.forEach(b => {
+            ctx.fillStyle = b.color;
+            ctx.shadowBlur = 10; ctx.shadowColor = b.color;
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill();
+            // 子弹拖尾
+            ctx.globalAlpha = 0.5;
+            ctx.beginPath(); ctx.ellipse(b.x, b.y + 10, b.size*0.8, b.size*2, 0, 0, Math.PI*2); ctx.fill();
+            ctx.globalAlpha = 1.0; ctx.shadowBlur = 0;
+        });
+
+        enemies.forEach(e => drawEnemy(ctx, e));
+
+        if (gameState === 'PLAYING') {
+            // 发烧模式主激光束
+            if (player.isFeverMode) {
+                ctx.fillStyle = '#fdf2f8';
+                ctx.shadowBlur = 20; ctx.shadowColor = '#ec4899';
+                ctx.fillRect(player.x - 40, 0, 80, player.y);
+                ctx.shadowBlur = 0;
+            }
+            
+            drawPlayerPlane(ctx, player.x, player.y, player.tilt, player.level, player.isFeverMode);
+        }
+
+        // 绘制特效层
+        particles.forEach(p => {
+            ctx.globalAlpha = Math.max(0, p.life);
+            if (p.type === 'ring') {
+                ctx.strokeStyle = p.color;
+                ctx.lineWidth = p.strokeWidth * p.life;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.stroke();
+            } else {
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 10; ctx.shadowColor = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        });
+        ctx.globalAlpha = 1.0;
+
+        floatingTexts.forEach(ft => {
+            ctx.globalAlpha = Math.max(0, ft.life);
+            ctx.fillStyle = ft.color;
+            ctx.font = 'bold 20px "Segoe UI"';
+            ctx.textAlign = 'center';
+            ctx.shadowBlur = 5; ctx.shadowColor = '#000';
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.shadowBlur = 0;
+        });
+        ctx.globalAlpha = 1.0;
+
+        ctx.restore(); // 结束屏幕震动变换
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // --- 游戏流程 ---
+    function startGame() {
+        gameState = 'PLAYING';
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        
+        score = 0; frameCount = 0;
+        player.level = 1; player.xp = 0; player.xpToNext = 100;
+        player.fever = 0; player.isFeverMode = false;
+        player.x = canvas.width / 2; player.y = canvas.height - 100;
+        
+        bullets = []; enemies = []; particles = []; items = []; floatingTexts = [];
+        initBackground();
+        updateHUD();
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        finalScoreElement.innerText = score;
+        setTimeout(() => {
+            gameOverScreen.classList.remove('hidden');
+        }, 500); // 延迟半秒显示结算，让弟弟看清爆炸
+    }
+
+    function resetGame() {
+        startGame();
+    }
+
+    initBackground();
+    loop();
+
+</script>
+</body>
+</html>
